@@ -45,8 +45,32 @@ jobs:
           echo "ver=${VER}" >> "$GITHUB_OUTPUT"
           echo "Latest desktop version: ${VER}"
 
+      # The packaging action builds a Docker image that downloads yay from
+      # GitHub releases; transient GitHub 5xx errors fail the build. Each
+      # update runs once with continue-on-error, then retries after a pause.
       - name: Update hubble.md (source)
+        id: src_update
         if: steps.tag.outputs.ver != ''
+        continue-on-error: true
+        uses: heyhusen/archlinux-package-action@v3.0.0
+        with:
+          path: hubble.md
+          pkgver: ${{ steps.tag.outputs.ver }}
+          pkgrel: 1
+          updpkgsums: true
+          srcinfo: true
+          namcap: false
+          flags: ''
+          archlinux_keyring: false
+
+      - name: Wait before retrying hubble.md (source)
+        if: steps.src_update.outcome == 'failure'
+        run: |
+          echo "::warning::hubble.md update failed (likely transient network error); retrying in 60s."
+          sleep 60
+
+      - name: Retry update hubble.md (source)
+        if: steps.src_update.outcome == 'failure'
         uses: heyhusen/archlinux-package-action@v3.0.0
         with:
           path: hubble.md
@@ -82,7 +106,28 @@ jobs:
           fi
 
       - name: Update hubble.md-bin (binary)
+        id: bin_update
         if: steps.tag.outputs.ver != '' && steps.bin_assets.outputs.available == 'true'
+        continue-on-error: true
+        uses: heyhusen/archlinux-package-action@v3.0.0
+        with:
+          path: hubble.md-bin
+          pkgver: ${{ steps.tag.outputs.ver }}
+          pkgrel: 1
+          updpkgsums: true
+          srcinfo: true
+          namcap: false
+          flags: ''
+          archlinux_keyring: false
+
+      - name: Wait before retrying hubble.md-bin (binary)
+        if: steps.bin_update.outcome == 'failure'
+        run: |
+          echo "::warning::hubble.md-bin update failed (likely transient network error); retrying in 60s."
+          sleep 60
+
+      - name: Retry update hubble.md-bin (binary)
+        if: steps.bin_update.outcome == 'failure'
         uses: heyhusen/archlinux-package-action@v3.0.0
         with:
           path: hubble.md-bin

@@ -37,5 +37,25 @@ class AURAvailabilityTests(unittest.TestCase):
                 )
 
 
+class PackageUpdateRetryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = WORKFLOW.read_text()
+
+    def test_package_updates_retry_after_transient_failure(self) -> None:
+        """A transient GitHub download error in the action must be retried once."""
+        for label, step_id in (
+            ("hubble.md (source)", "src_update"),
+            ("hubble.md-bin (binary)", "bin_update"),
+        ):
+            with self.subTest(package=label):
+                first = step_body(self.workflow, f"Update {label}")
+                self.assertIn(f"id: {step_id}", first)
+                self.assertIn("continue-on-error: true", first)
+                retry = step_body(self.workflow, f"Retry update {label}")
+                self.assertIn(f"if: steps.{step_id}.outcome == 'failure'", retry)
+                self.assertIn("uses: heyhusen/archlinux-package-action@", retry)
+                self.assertNotIn("continue-on-error", retry)
+
+
 if __name__ == "__main__":
     unittest.main()
