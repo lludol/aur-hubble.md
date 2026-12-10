@@ -57,5 +57,24 @@ class PackageUpdateRetryTests(unittest.TestCase):
                 self.assertNotIn("continue-on-error", retry)
 
 
+class PkgrelTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.workflow = WORKFLOW.read_text()
+
+    def test_pkgrel_is_kept_for_unchanged_upstream_version(self) -> None:
+        """A hand-bumped pkgrel must survive the daily run, or the fix is republished as <ver>-1."""
+        self.assertNotRegex(self.workflow, r"pkgrel: 1\b")
+        rel = step_body(self.workflow, "Compute pkgrel")
+        self.assertIn('if [ "$cur_ver" = "$VER" ]; then rel="$cur_rel"; else rel=1; fi', rel)
+        for label, key in (
+            ("hubble.md (source)", "hubble_md"),
+            ("hubble.md-bin (binary)", "hubble_md_bin"),
+        ):
+            for prefix in ("Update", "Retry update"):
+                with self.subTest(step=f"{prefix} {label}"):
+                    step = step_body(self.workflow, f"{prefix} {label}")
+                    self.assertIn(f"pkgrel: ${{{{ steps.rel.outputs.{key} }}}}", step)
+
+
 if __name__ == "__main__":
     unittest.main()

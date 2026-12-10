@@ -45,6 +45,25 @@ jobs:
           echo "ver=${VER}" >> "$GITHUB_OUTPUT"
           echo "Latest desktop version: ${VER}"
 
+      # pkgrel resets to 1 only on a new upstream version. A packaging-only fix
+      # bumps pkgrel by hand; keep it, or the next run would republish the fix
+      # as the old <ver>-1 and pacman would never offer it.
+      - name: Compute pkgrel
+        id: rel
+        if: steps.tag.outputs.ver != ''
+        env:
+          VER: ${{ steps.tag.outputs.ver }}
+        run: |
+          set -euo pipefail
+          for dir in hubble.md hubble.md-bin; do
+            cur_ver=$(sed -n 's/^pkgver=//p' "$dir/PKGBUILD")
+            cur_rel=$(sed -n 's/^pkgrel=//p' "$dir/PKGBUILD")
+            if [ "$cur_ver" = "$VER" ]; then rel="$cur_rel"; else rel=1; fi
+            key=$(echo "$dir" | tr '.-' '__')
+            echo "${key}=${rel}" >> "$GITHUB_OUTPUT"
+            echo "$dir: ${VER}-${rel}"
+          done
+
       # The packaging action builds a Docker image that downloads yay from
       # GitHub releases; transient GitHub 5xx errors fail the build. Each
       # update runs once with continue-on-error, then retries after a pause.
@@ -56,7 +75,7 @@ jobs:
         with:
           path: hubble.md
           pkgver: ${{ steps.tag.outputs.ver }}
-          pkgrel: 1
+          pkgrel: ${{ steps.rel.outputs.hubble_md }}
           updpkgsums: true
           srcinfo: true
           namcap: false
@@ -75,7 +94,7 @@ jobs:
         with:
           path: hubble.md
           pkgver: ${{ steps.tag.outputs.ver }}
-          pkgrel: 1
+          pkgrel: ${{ steps.rel.outputs.hubble_md }}
           updpkgsums: true
           srcinfo: true
           namcap: false
@@ -113,7 +132,7 @@ jobs:
         with:
           path: hubble.md-bin
           pkgver: ${{ steps.tag.outputs.ver }}
-          pkgrel: 1
+          pkgrel: ${{ steps.rel.outputs.hubble_md_bin }}
           updpkgsums: true
           srcinfo: true
           namcap: false
@@ -132,7 +151,7 @@ jobs:
         with:
           path: hubble.md-bin
           pkgver: ${{ steps.tag.outputs.ver }}
-          pkgrel: 1
+          pkgrel: ${{ steps.rel.outputs.hubble_md_bin }}
           updpkgsums: true
           srcinfo: true
           namcap: false
@@ -187,7 +206,7 @@ jobs:
           git config user.email "${AUR_EMAIL:-github-actions[bot]@users.noreply.github.com}"
           git add PKGBUILD .SRCINFO LICENSE
           if git diff --staged --quiet; then echo "No AUR hubble.md changes"; exit 0; fi
-          git commit -m "chore: bump to ${{ steps.tag.outputs.ver }}"
+          git commit -m "chore: update to ${{ steps.tag.outputs.ver }}-$(sed -n 's/^pkgrel=//p' PKGBUILD)"
           git push
 
       - name: Push to AUR (hubble.md-bin)
@@ -212,5 +231,5 @@ jobs:
           git config user.email "${AUR_EMAIL:-github-actions[bot]@users.noreply.github.com}"
           git add PKGBUILD .SRCINFO LICENSE
           if git diff --staged --quiet; then echo "No AUR hubble.md-bin changes"; exit 0; fi
-          git commit -m "chore: bump to ${{ steps.tag.outputs.ver }}"
+          git commit -m "chore: update to ${{ steps.tag.outputs.ver }}-$(sed -n 's/^pkgrel=//p' PKGBUILD)"
           git push
